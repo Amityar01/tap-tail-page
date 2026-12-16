@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tap Tail</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;500;700&display=swap" rel="stylesheet">
+<style>
+/* Same booth as the Tap Tail 2:3 pages (cut-paper colours, Outfit), now one guided run:
+   welcome, device check, practice, 15 trials, questions, explanation, result. One step on screen at a time. */
+:root{color-scheme:light dark;
+ --bg:light-dark(#f6f5f1,#08084a);--panel:light-dark(#ffffff,#10106a);--ink:light-dark(#0b0b6e,#eef0ff);
+ --mute:light-dark(#4a4a7c,#a9abdc);--line:light-dark(#d7d6e6,#25258a);--disc:light-dark(#b3126f,#ff4fa8);
+ --lens:light-dark(#c9780d,#ffa733);--blue:#0000ba}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Outfit,system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:860px;margin:0 auto;padding-block:clamp(22px,4vw,48px);padding-inline:max(4vw,16px);display:grid;gap:24px}
+h1{font-weight:700;font-size:clamp(32px,5vw,46px);line-height:1.05;margin:0;text-wrap:balance}
+h2{font-size:22px;font-weight:500;margin:0;text-wrap:balance}
+p{margin:0;max-width:64ch}.mute{color:var(--mute)}
+ul.plain{margin:0;padding-left:1.1em;display:grid;gap:6px;max-width:64ch}
+.card{display:grid;gap:16px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:clamp(18px,3vw,28px)}
+.progress{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:14px;color:var(--mute)}
+.progress i{width:12px;height:12px;border-radius:50%;border:2px solid var(--line);display:inline-block}
+.progress i.done{background:var(--disc);border-color:var(--disc)}
+.progress i.now{border-color:var(--lens);box-shadow:0 0 0 2px var(--lens)}
+.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:0;padding:0;list-style:none}
+.steps li{display:grid;gap:4px;align-content:start;padding-top:12px;border-top:3px solid var(--c)}
+.steps b{font-weight:500}
+.screen{position:relative;aspect-ratio:16/9;background:var(--blue);border-radius:12px;overflow:hidden;max-width:100%}
+.screen video{width:100%;height:100%;display:block;background:#000}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+button.b{min-height:48px;padding:0 20px;border-radius:24px;border:2px solid var(--line);background:var(--panel);color:var(--ink);font:500 16px Outfit,sans-serif;cursor:pointer}
+button.go{background:var(--disc);border-color:var(--disc);color:#fff}
+button.b:disabled{opacity:.35;cursor:default}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--lens);outline-offset:2px}
+.tag{display:inline-block;font-size:14px;font-weight:500;color:var(--lens);border:1.5px solid var(--lens);border-radius:12px;padding:1px 10px}
+.stat{font-variant-numeric:tabular-nums}
+fieldset{border:0;margin:0;padding:0;display:grid;gap:8px}
+legend{font-weight:500;margin-bottom:6px;padding:0}
+label.opt{display:flex;gap:10px;align-items:center;min-height:40px;cursor:pointer}
+input[type=radio]{width:20px;height:20px;accent-color:var(--disc)}
+input[type=number],textarea{font:16px/1.5 Outfit,sans-serif;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+input[type=number]{width:8em}
+textarea{width:100%;min-height:96px}
+.quote{border-left:3px solid var(--disc);padding-left:16px}
+code.res{font:13px/1.5 ui-monospace,Consolas,monospace;overflow-wrap:anywhere;user-select:all;max-height:10em;overflow:auto;color:var(--mute);display:block;background:var(--bg);border-radius:10px;padding:10px}
+/* dark stage for clicks and clips */
+#stage{position:fixed;inset:0;background:#000;display:grid;place-items:center;z-index:10;touch-action:manipulation;user-select:none;-webkit-user-select:none;cursor:pointer}
+#stage[hidden]{display:none}
+#stage video{width:min(100vw,calc(100vh*16/9));aspect-ratio:16/9;background:#000;display:block}
+#stage video[hidden]{display:none}
+#hint{position:absolute;left:0;right:0;bottom:max(22px,env(safe-area-inset-bottom,0px));text-align:center;color:#6a6a90;font-size:16px;opacity:0;transition:opacity .4s;padding-inline:16px}
+#center{color:#8a8ab0;font-size:20px;text-align:center;padding-inline:24px}
+#stop{position:absolute;top:max(12px,env(safe-area-inset-top,0px));right:14px;background:transparent;border:1px solid #2a2a40;color:#55557a;border-radius:18px;min-height:36px;padding:0 14px;font:500 14px Outfit,sans-serif;cursor:pointer}
+@media(max-width:640px){.steps{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){#hint{transition:none}}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header style="display:grid;gap:10px">
+    <h1>Tap Tail</h1>
+    <div class="progress" id="prog" aria-label="Progress"></div>
+  </header>
+
+  <!-- 1 welcome -->
+  <section class="card" data-step="welcome" hidden>
+    <h2>Welcome</h2>
+    <ul class="plain">
+      <li>Please use wired headphones or speakers if you can, not Bluetooth.</li>
+      <li>A quiet room, and a computer with a space bar if possible.</li>
+      <li>It takes about 20 minutes.</li>
+      <li>One run only: please don't redo it later. Press Start again only if something went wrong.</li>
+    </ul>
+    <p style="display:grid;gap:6px"><label for="code">Your initials or the code you were given (optional)</label>
+      <input type="text" id="code" maxlength="32" autocomplete="off" spellcheck="false" style="font:inherit;padding:8px 10px;max-width:16em"></p>
+    <ol class="steps">
+      <li style="--c:var(--line)"><b>Ignore the first notes</b><span class="mute">Each clip starts with a few seconds of random notes and nothing on screen.</span></li>
+      <li style="--c:var(--blue)"><b>Watch and listen</b><span class="mute">The music, sometimes with a bouncing disc. Some clips show the disc with no music; in some of those the music starts when the screen goes black.</span></li>
+      <li style="--c:var(--lens)"><b>Tap in the dark</b><span class="mute">When the screen goes black, tap the beat you feel, anywhere on the screen or the space bar, until the clip ends. Sometimes the sound stops when the screen goes black: then keep tapping the same beat in the silence. Sometimes the music only starts then: tap the beat you feel.</span></li>
+    </ol>
+    <div class="row"><button type="button" class="b go" id="begin">Begin</button></div>
+  </section>
+
+  <!-- 2 device check -->
+  <section class="card" data-step="latency" hidden>
+    <h2>First, a quick sound check</h2>
+    <p>You will hear 4 clicks to get ready, then 24 more. Tap along with every click, as exactly as you can, on the space bar or anywhere on the screen. It takes about 15 seconds.</p>
+    <div class="row"><button type="button" class="b go" id="latStart">Start the clicks</button><span class="mute" id="latMsg"></span></div>
+  </section>
+
+  <!-- 3 practice + 4 trials share the player card -->
+  <section class="card" data-step="clip" hidden>
+    <div class="row" style="justify-content:space-between"><h2 id="clipH"></h2><span class="tag" id="clipTag" hidden>Practice (not scored)</span></div>
+    <div class="screen"><video id="pv" playsinline muted preload="metadata"></video></div>
+    <p class="mute" id="clipHelp">Tap the beat you feel once the screen goes black, until the clip ends, also when the sound stops or starts.</p>
+    <div class="row"><button type="button" class="b go" id="clipStart">Start</button><span class="mute stat" id="clipStat"></span></div>
+    <div class="row"><button type="button" class="b" id="clipNext" hidden>Continue</button></div>
+  </section>
+
+  <!-- 5 questions -->
+  <section class="card" data-step="questions" hidden>
+    <h2>Four short questions</h2>
+    <form id="qform" style="display:grid;gap:22px">
+      <fieldset><legend>What did you listen with?</legend>
+        <label class="opt"><input type="radio" name="hp" value="wired"> Wired headphones</label>
+        <label class="opt"><input type="radio" name="hp" value="bluetooth"> Bluetooth headphones</label>
+        <label class="opt"><input type="radio" name="hp" value="speakers"> Laptop or desk speakers</label>
+        <label class="opt"><input type="radio" name="hp" value="other"> Other</label>
+      </fieldset>
+      <fieldset><legend>What did you tap with?</legend>
+        <label class="opt"><input type="radio" name="tapw" value="space"> Space bar</label>
+        <label class="opt"><input type="radio" name="tapw" value="touch"> Touchscreen</label>
+        <label class="opt"><input type="radio" name="tapw" value="mouse"> Mouse</label>
+        <label class="opt"><input type="radio" name="tapw" value="other"> Other</label>
+      </fieldset>
+      <fieldset><legend><label for="yrs">Years of music training</label></legend>
+        <input type="number" id="yrs" min="0" max="80" step="1" inputmode="numeric">
+      </fieldset>
+      <fieldset><legend><label for="free">Did the picture change how you heard the beat? How?</label></legend>
+        <textarea id="free"></textarea>
+      </fieldset>
+      <div class="row"><button type="submit" class="b go">Save answers</button><span class="mute" id="qMsg"></span></div>
+    </form>
+  </section>
+
+  <!-- 6 explanation -->
+  <section class="card" data-step="explain" hidden>
+    <h2>What this was about</h2>
+    <p class="quote">Thank you. Each tune came in several versions: a disc that landed every 2 notes, one that landed every 3 notes, one that stayed still, and one that bounced at a speed that fits neither (there the sound stopped at the dark). Some clips had that disc with no music at all, and in some the disc came first and the music only started in the dark. We look at whether the beat you tapped follows the music's grouping or the disc's own speed.</p>
+    <div class="row"><button type="button" class="b go" id="toRes">Continue</button></div>
+  </section>
+
+  <!-- 7 result -->
+  <section class="card" data-step="results" hidden>
+    <h2>Done, thank you</h2>
+    <p id="saveLine"></p>
+    <p class="mute">To be safe, please also copy this and send it to <span class="who">the researcher</span> (for example by email or Slack).</p>
+    <div class="row"><button type="button" class="b go" id="copy">Copy the text below</button><span class="mute" id="copyMsg"></span></div>
+    <code class="res" id="res"></code>
+  </section>
+
+  <p class="mute" style="font-size:14px" id="foot">Your taps are kept in this browser.</p>
+</main>
+
+<div id="stage" hidden aria-label="Running">
+  <video id="vid" playsinline preload="auto"></video>
+  <div id="center" hidden></div>
+  <button type="button" id="stop">Stop</button>
+  <div id="hint">tap the beat</div>
+</div>
+
+<script src="config.js"></script>
+<script>
+{
+const VERSION="controls-v2";
+const TR=[{"f": "PFGZMR.mp4", "black": 16.0, "end": 25.417}, {"f": "ZKVZBV.mp4", "black": 15.2, "end": 24.1}, {"f": "BRNGTN.mp4", "black": 17.6, "end": 28.05}, {"f": "RVXBGS.mp4", "black": 16.8, "end": 26.733}, {"f": "CZBZDC.mp4", "black": 14.4, "end": 22.783}, {"f": "MGZSBZ.mp4", "black": 15.2, "end": 33.9}, {"f": "HFXCTX.mp4", "black": 16.8, "end": 26.733}, {"f": "TKNZBQ.mp4", "black": 16.0, "end": 25.417}, {"f": "HSPKVV.mp4", "black": 14.4, "end": 22.783}, {"f": "FGZGBF.mp4", "black": 16.0, "end": 25.417}, {"f": "DGXQMX.mp4", "black": 15.2, "end": 24.1}, {"f": "BTQQNP.mp4", "black": 16.0, "end": 35.917}, {"f": "DWWRML.mp4", "black": 17.6, "end": 28.05}, {"f": "PCVXKT.mp4", "black": 14.4, "end": 22.783}, {"f": "FVBHDF.mp4", "black": 16.0, "end": 25.417}, {"f": "XLXVLF.mp4", "black": 16.8, "end": 26.733}, {"f": "LWPHXQ.mp4", "black": 15.2, "end": 24.1}, {"f": "PZHPDH.mp4", "black": 14.4, "end": 22.783}, {"f": "MDRBKW.mp4", "black": 16.0, "end": 35.917}, {"f": "PBHLHZ.mp4", "black": 15.2, "end": 33.9}, {"f": "QMFPSH.mp4", "black": 14.4, "end": 31.883}, {"f": "GNXXJM.mp4", "black": 16.8, "end": 26.733}, {"f": "TWMVHR.mp4", "black": 14.4, "end": 31.883}, {"f": "RSJMCF.mp4", "black": 17.6, "end": 28.05}, {"f": "XRHTJT.mp4", "black": 15.2, "end": 24.1}, {"f": "TJDZNH.mp4", "black": 17.6, "end": 39.95}, {"f": "NHPTGM.mp4", "black": 14.4, "end": 22.783}, {"f": "KSFSFQ.mp4", "black": 16.8, "end": 37.933}, {"f": "LZMTMZ.mp4", "black": 17.6, "end": 28.05}, {"f": "MTDJBX.mp4", "black": 15.2, "end": 24.1}, {"f": "VPVCLX.mp4", "black": 16.0, "end": 25.417}, {"f": "CMHFJG.mp4", "black": 17.6, "end": 28.05}, {"f": "FKSVDC.mp4", "black": 16.8, "end": 37.933}, {"f": "PSRKRS.mp4", "black": 17.6, "end": 39.95}, {"f": "LLBBSQ.mp4", "black": 16.8, "end": 26.733}];
+const PR={"f": "XLNNBX.mp4", "black": 18.4, "end": 29.367};
+const KEYNAME="controls-v2-20261216";
+const LS="tap-tail-controls-v2";
+const $=id=>document.getElementById(id), vid=$("vid"), pv=$("pv"), stage=$("stage");
+const now=()=>performance.now();
+const r3=x=>Math.round(x*1000)/1000;
+
+const blank=()=>({version:VERSION,key:KEYNAME,created:new Date().toISOString(),updated:null,complete:false,
+  step:"welcome",i:0,
+  env:{ua:navigator.userAgent,screen:{w:screen.width,h:screen.height,dpr:window.devicePixelRatio||1},
+       viewport:{w:innerWidth,h:innerHeight},rvfc:"requestVideoFrameCallback" in HTMLVideoElement.prototype},
+  latency:[], practice:{file:PR.f,attempts:[]},
+  trials:TR.map(t=>({file:t.f,black:t.black,attempts:[]})),
+  answers:null});
+let S=blank();
+try{const s=JSON.parse(localStorage.getItem(LS)||"null");if(s&&s.version===VERSION&&s.key===KEYNAME&&Array.isArray(s.trials)&&s.trials.length===TR.length)S=s}catch(e){}
+const saveLocal=()=>{try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}};
+
+/* ---- online save: one record per viewer, written whole to the study's Google Sheet (collect/apps_script.gs); never blocks the page.
+   config.js sets window.TAPTAIL = {endpoint: "<web app URL>", contact: "<name>"}; with no endpoint the copy text is the record. ---- */
+const CFG=Object.assign({endpoint:"",contact:""},window.TAPTAIL||{});
+const WHO=CFG.contact||"the researcher";
+document.querySelectorAll(".who").forEach(el=>{el.textContent=WHO});
+// viewer id: "v" + 128 random bits (the "v" keeps Sheets from ever reading it as a number)
+if(!/^v[0-9a-f]{32}$/.test(S.viewer||"")){const b=new Uint8Array(16);crypto.getRandomValues(b);S.viewer="v"+Array.from(b,x=>x.toString(16).padStart(2,"0")).join("");saveLocal()}
+const db=CFG.endpoint?CFG.endpoint:null, myId=S.viewer;
+let dbState=db?"pending":"off", writing=false, again=false;
+// one request at a time; "ok" only once the latest revision (S.updated) is confirmed; 20 s limit per request
+async function saveDb(){
+  if(!db)return;
+  if(writing){again=true;return}
+  writing=true;
+  const rev=S.updated, ctl=new AbortController(), timer=setTimeout(()=>ctl.abort(),20000);
+  try{
+    const body=JSON.stringify({id:S.viewer,code:S.code||"",json:JSON.stringify(S),version:VERSION,key:KEYNAME,step:S.step,complete:S.complete,updated:S.updated});
+    const r=await fetch(db,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body,signal:ctl.signal});
+    const j=await r.json();
+    dbState=r.ok&&j&&j.ok===true?(rev===S.updated?"ok":"pending"):"failed";
+  }catch(e){dbState="failed"}
+  clearTimeout(timer);
+  writing=false;
+  if(again){again=false;saveDb()}
+  render();
+}
+function save(online){S.updated=new Date().toISOString();saveLocal();if(online&&db){dbState="pending";saveDb()}}
+if(db&&S.updated)saveDb();
+
+/* ---- progress dots and step cards ---- */
+function render(){
+  const steps={welcome:"welcome",latency:"latency",practice:"clip",trials:"clip",questions:"questions",explain:"explain",results:"results"};
+  document.querySelectorAll("[data-step]").forEach(el=>{el.hidden=el.dataset.step!==steps[S.step]});
+  const nDone=S.trials.filter(isDone).length;
+  let p=`<span>Sound check</span><i class="${S.latency.some(a=>a.finished)?"done":S.step==="latency"?"now":""}"></i><span style="margin-left:8px">Practice</span><i class="${practiceDone()?"done":S.step==="practice"?"now":""}"></i><span style="margin-left:8px">Clips</span>`;
+  p+=S.trials.map((t,j)=>`<i class="${isDone(t)?"done":(S.step==="trials"&&j===S.i)?"now":""}"></i>`).join("");
+  $("prog").innerHTML=p;
+  if(S.step==="practice"||S.step==="trials")renderClip();
+  if(S.step==="results"){
+    $("res").textContent=copyText();
+    $("saveLine").textContent=dbState==="ok"?`Your answers are saved for ${WHO}.`:dbState==="pending"?"Saving…":
+      dbState==="failed"?"Saving online did not work, so the copy below is the record.":"This copy of the page does not save online, so the copy below is the record.";
+  }
+  $("foot").textContent=dbState==="ok"?`Your taps are kept in this browser and saved for ${WHO} after every clip.`:
+    dbState==="failed"?`Saving online did not work just now; your taps are kept in this browser, and at the end you can copy them for ${WHO}.`:
+    `Your taps are kept in this browser; at the end you can copy them for ${WHO}.`;
+}
+
+/* ---- device check: Web Audio clicks every 500 ms, 4 count-in + 24 ---- */
+let AC=null, lat=null, latTimer=null;
+async function latStart(){
+  try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();await AC.resume()}catch(e){$("latMsg").textContent="Sound could not start in this browser.";return}
+  const t0=AC.currentTime+1.2, clicks=[];
+  for(let k=0;k<28;k++){
+    const t=t0+k*0.5, o=AC.createOscillator(), g=AC.createGain();
+    o.frequency.value=k<4?1500:1000; o.connect(g); g.connect(AC.destination);
+    g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(0.5,t+0.002); g.gain.exponentialRampToValueAtTime(0.001,t+0.04);
+    o.start(t); o.stop(t+0.05); clicks.push(r3(t*1000)/1000);
+  }
+  lat={started:new Date().toISOString(),sampleRate:AC.sampleRate,baseLatency:AC.baseLatency??null,outputLatency:AC.outputLatency??null,
+       clicks_ctx_s:clicks,countIn:4,taps:[],ts:[],finished:false,stopped:false};
+  S.latency.push(lat);
+  const stamp=()=>{try{const o=AC.getOutputTimestamp();if(o&&o.contextTime>0)lat.ts.push([r3(o.contextTime),r3(o.performanceTime)])}catch(e){}
+                   if(lat.outputLatency==null&&AC.outputLatency)lat.outputLatency=AC.outputLatency};
+  stamp(); latTimer=setInterval(stamp,250);
+  openStage("lat");
+  $("center").hidden=false; $("center").textContent="Tap along with every click";
+  const endMs=(t0+27*0.5+1.0-AC.currentTime)*1000;
+  setTimeout(()=>{if(mode==="lat")latFinish(false)},endMs);
+}
+function latFinish(stopped){
+  clearInterval(latTimer);
+  try{const o=AC.getOutputTimestamp();if(o&&o.contextTime>0)lat.ts.push([r3(o.contextTime),r3(o.performanceTime)])}catch(e){}
+  lat.outputLatency=AC.outputLatency??lat.outputLatency; lat.finished=!stopped; lat.stopped=stopped;
+  closeStage();
+  if(!stopped){S.step="practice"}
+  save(true); render();
+}
+
+/* ---- clips (practice and trials) ---- */
+let mode=null, att=null, dark=false, rv=0;
+const cur=()=>S.step==="practice"?{t:S.practice,meta:PR}:{t:S.trials[S.i],meta:TR[S.i]};
+const last=t=>t.attempts[t.attempts.length-1];
+const darkTaps=(a,black)=>a?a.taps.filter(x=>x[0]>=black+0.3).map(x=>x[0]):[];
+function isDone(t){const a=last(t);return !!(a&&a.ended&&!a.stopped&&darkTaps(a,t.black??PR.black).length>=4)}
+function practiceDone(){const a=last(S.practice);return !!(a&&a.ended&&!a.stopped)}
+function renderClip(){
+  const pr=S.step==="practice", {t,meta}=cur(), a=last(t);
+  $("clipH").textContent=pr?"Practice":`Clip ${S.i+1} of ${TR.length}`;
+  $("clipTag").hidden=!pr;
+  if(!pv.src.endsWith(meta.f))pv.src=meta.f;
+  const done=pr?practiceDone():isDone(t);
+  $("clipStat").textContent=!a?"":done?"done":a.stopped?"stopped":"too few taps in the dark: please press Start again";
+  $("clipStart").textContent=a?"Start again (only if something went wrong)":"Start";
+  $("clipStart").className=a&&done?"b":"b go";
+  $("clipNext").hidden=!(pr&&a&&a.ended);
+}
+function clipStart(){
+  const {t,meta}=cur();
+  att={started:new Date().toISOString(),play_called_perf:null,playing_perf:null,taps:[],rvfc:[],ended:false,stopped:false};
+  t.attempts.push(att); dark=false; rv=0;
+  vid.hidden=false; vid.src=meta.f; vid.currentTime=0;
+  openStage("clip");
+  att.play_called_perf=r3(now());
+  const p=vid.play(); if(p&&p.catch)p.catch(()=>clipFinish(true));
+  if("requestVideoFrameCallback" in vid){
+    const cb=(n,m)=>{if(mode!=="clip")return;if(!att.rvfc.length||m.presentedFrames-rv>=30){rv=m.presentedFrames;att.rvfc.push([r3(m.mediaTime),r3(m.expectedDisplayTime),m.presentedFrames])}vid.requestVideoFrameCallback(cb)};
+    vid.requestVideoFrameCallback(cb);
+  }
+}
+function clipFinish(stopped){
+  if(mode!=="clip")return;
+  att.ended=!stopped; att.stopped=!!stopped; att.end_perf=r3(now());
+  vid.pause(); closeStage();
+  const pr=S.step==="practice";
+  if(!pr&&!stopped&&isDone(S.trials[S.i])){
+    if(S.i<TR.length-1)S.i++; else S.step="questions";
+  }
+  save(true); render();
+  try{document.querySelector(".wrap").scrollIntoView({block:"start"})}catch(e){}
+}
+vid.addEventListener("playing",()=>{if(att&&att.playing_perf==null)att.playing_perf=r3(now())});
+vid.addEventListener("ended",()=>clipFinish(false));
+vid.addEventListener("timeupdate",()=>{if(mode!=="clip")return;const b=vid.currentTime>=cur().meta.black;
+  if(b&&!dark){dark=true;const h=$("hint");h.textContent="tap the beat";h.style.opacity=1;setTimeout(()=>{h.style.opacity=0},2000)}});
+
+/* ---- stage and taps ---- */
+let closedAt=-1e9;
+function openStage(m){
+  try{document.activeElement&&document.activeElement.blur()}catch(e){}
+  mode=m; stage.hidden=false; $("hint").style.opacity=0; document.body.style.overflow="hidden";
+  vid.hidden=m!=="clip"; $("center").hidden=m==="clip";
+  try{const r=stage.requestFullscreen&&stage.requestFullscreen();if(r&&r.catch)r.catch(()=>{})}catch(e){}
+  stage.focus();
+}
+function closeStage(){
+  closedAt=now(); mode=null; stage.hidden=true; document.body.style.overflow="";
+  try{if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})}catch(e){}
+}
+function tap(ev){
+  const p=r3(now()), ts=ev&&ev.timeStamp?r3(ev.timeStamp):null;
+  if(mode==="clip"&&att)att.taps.push([r3(vid.currentTime),p,ts]);
+  else if(mode==="lat"&&lat)lat.taps.push([p,ts]);
+}
+stage.addEventListener("pointerdown",e=>{if(e.target.id==="stop")return;e.preventDefault();tap(e)});
+$("stop").addEventListener("click",e=>{e.stopPropagation();if(mode==="clip")clipFinish(true);else if(mode==="lat")latFinish(true)});
+document.addEventListener("keydown",e=>{
+  if(!mode){if((e.code==="Space"||e.key==="Enter")&&now()-closedAt<1500)e.preventDefault();return}
+  if(e.code==="Space"){e.preventDefault();if(!e.repeat)tap(e)}
+  else if(e.key==="Escape"){if(mode==="clip")clipFinish(true);else latFinish(true)}
+});
+
+/* ---- questions, explanation, copy text ---- */
+$("qform").addEventListener("submit",async e=>{
+  e.preventDefault();
+  const f=e.target, v=n=>(f.querySelector(`input[name=${n}]:checked`)||{}).value||null;
+  const y=$("yrs").value.trim();
+  S.answers={headphones:v("hp"),tapped_with:v("tapw"),music_years:y===""?null:Number(y),free_text:$("free").value.trim(),saved:new Date().toISOString()};
+  S.complete=true; $("qMsg").textContent="Saving…"; f.querySelector("button[type=submit]").disabled=true;
+  save(false);
+  if(db&&myId)await Promise.race([saveDb(),new Promise(r=>setTimeout(r,6000))]);
+  S.step="explain"; save(true); render();
+});
+function copyText(){
+  const full=JSON.parse(JSON.stringify(S));
+  let s=JSON.stringify(full);
+  if(s.length>29000){full.practice.attempts.forEach(a=>delete a.rvfc);full.trials.forEach(t=>t.attempts.forEach(a=>delete a.rvfc));s=JSON.stringify(full)}
+  if(s.length>29000){full.latency.forEach(a=>{a.ts=a.ts.slice(0,3).concat(a.ts.slice(-3))});s=JSON.stringify(full)}
+  if(s.length>29000){const strip=a=>a.taps=a.taps.map(x=>x.slice(0,2));full.practice.attempts.forEach(strip);full.trials.forEach(t=>t.attempts.forEach(strip));s=JSON.stringify(full)}
+  return `Tap Tail controls v2 | key ${KEYNAME} | ${s}`;
+}
+$("copy").addEventListener("click",()=>{
+  const t=copyText(), m=$("copyMsg");
+  const sel=()=>{const r=document.createRange();r.selectNodeContents($("res"));const s=getSelection();s.removeAllRanges();s.addRange(r);m.textContent="Selected: copy it with your keyboard or menu."};
+  try{navigator.clipboard.writeText(t).then(()=>{m.textContent="Copied."},sel)}catch(e){sel()}
+});
+$("code").value=S.code||"";
+$("begin").addEventListener("click",()=>{S.code=$("code").value.trim().slice(0,32);S.step="latency";save(true);render()});
+// a click from the keyboard (detail 0) within 1.5 s of the dark screen closing is a leftover tap, not a choice
+const fresh=fn=>e=>{if(e.detail===0&&now()-closedAt<1500)return;fn(e)};
+$("latStart").addEventListener("click",fresh(latStart));
+$("clipStart").addEventListener("click",fresh(clipStart));
+$("clipNext").addEventListener("click",fresh(()=>{S.step="trials";S.i=0;save(true);render()}));
+$("toRes").addEventListener("click",()=>{S.step="results";save(true);render()});
+render();
+}
+</script>
+</body>
+</html>
